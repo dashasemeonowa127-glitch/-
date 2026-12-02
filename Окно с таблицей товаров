@@ -1,0 +1,87 @@
+import tkinter as tk
+from tkinter import messagebox, ttk
+
+window = tk.Tk()
+window.title("Учёт тфильмов и сериалов")
+window.geometry("650x350")
+
+title = ttk.Label(window, text="Фильмы сериалы")
+title.pack(pady=10)
+
+table = ttk.Treeview(
+    window,
+    columns=("id", "name", "price", "quantity"),
+    show="headings",
+)
+
+table.heading("id", text="№")
+table.heading("name", text="Название")
+table.heading("price", text="Цена, руб.")
+table.heading("quantity", text="Остаток, шт.")
+
+table.column("id", width=50, anchor="center")
+table.column("name", width=260)
+table.column("price", width=120, anchor="center")
+table.column("quantity", width=120, anchor="center")
+
+table.pack(fill="both", expand=True, padx=10, pady=10)
+
+table.insert("", "end", values=(1, "Маша и медведь", 200, 12))
+table.insert("", "end", values=(2, "Обсессия", 55, 20))
+
+form = ttk.Frame(window, padding=10)
+form.pack(fill="x")
+
+ttk.Label(form, text="Название").grid(row=0, column=0, sticky="w", padx=5)
+ttk.Label(form, text="Цена, руб.").grid(row=0, column=1, sticky="w", padx=5)
+ttk.Label(form, text="Остаток, шт.").grid(row=0, column=2, sticky="w", padx=5)
+
+name_entry = ttk.Entry(form, width=30)
+name_entry.grid(row=1, column=0, padx=5)
+
+price_entry = ttk.Entry(form, width=12)
+price_entry.grid(row=1, column=1, padx=5)
+
+quantity_entry = ttk.Entry(form, width=12)
+quantity_entry.grid(row=1, column=2, padx=5)
+
+next_id = 3
+
+
+def add_product():
+    global next_id
+
+    name = name_entry.get().strip()
+
+    if not name:
+        messagebox.showwarning("Проверь данные", "Введи название фильма.")
+        return
+
+    try:
+        price = int(price_entry.get())
+        quantity = int(quantity_entry.get())
+    except ValueError:
+        messagebox.showwarning(
+            "Проверь данные", "Введи цену и остаток целыми числами."
+        )
+        return
+
+    if price < 0 or quantity < 0:
+        messagebox.showwarning(
+            "Проверь данные", "Цена и остаток должны быть от нуля."
+        )
+        return
+
+    table.insert("", "end", values=(next_id, name, price, quantity))
+    next_id += 1
+
+    name_entry.delete(0, tk.END)
+    price_entry.delete(0, tk.END)
+    quantity_entry.delete(0, tk.END)
+    name_entry.focus_set()
+
+    
+add_button = ttk.Button(form, text="Добавить", command=add_product)
+add_button.grid(row=2, column=0, columnspan=3, pady=(10, 0))
+
+window.mainloop()
