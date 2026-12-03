@@ -1,0 +1,66 @@
+from pathlib import Path
+
+from sqlmodel import Session, SQLModel, create_engine, select
+
+from models import Series, SeriesData, WatchStatus
+
+
+class ORM:
+    def __init__(self):
+        database = Path(__file__).with_name("series.db")
+        self.engine = create_engine(f"sqlite:///{database.as_posix()}")
+        SQLModel.metadata.create_all(self.engine)
+
+    def get_series(self, search: str, genre: str, status: WatchStatus | None):
+        query = select(Series).order_by(Series.id)
+        if status is not None:
+            query = query.where(Series.status == status)
+
+        with Session(self.engine) as session:
+            items = session.exec(query).all()
+
+        search = search.strip().casefold()
+        genre = genre.strip().casefold()
+        return [
+            item for item in items
+            if search in item.title.casefold()
+            and (not genre or item.genre.casefold() == genre)
+        ]
+
+    def get_genres(self):
+        with Session(self.engine) as session:
+            genres = session.exec(select(Series.genre).distinct().order_by(Series.genre)).all()
+
+        unique_genres = {}
+        for genre in genres:
+            unique_genres.setdefault(genre.casefold(), genre)
+        return sorted(unique_genres.values(), key=str.casefold)
+
+    def add_series(self, data: SeriesData):
+        with Session(self.engine) as session:
+            item = Series(**data.model_dump())
+            session.add(item)
+            session.commit()
+            session.refresh(item)
+            return item
+
+    def update_series(self, series_id: int, data: SeriesData):
+        with Session(self.engine) as session:
+            item = session.get(Series, series_id)
+            if item is None:
+                return None
+
+            item.sqlmodel_update(data.model_dump())
+            session.commit()
+            session.refresh(item)
+            return item
+
+    def delete_series(self, series_id: int):
+        with Session(self.engine) as session:
+            item = session.get(Series, series_id)
+            if item is None:
+                return False
+
+            session.delete(item)
+            session.commit()
+            return True
