@@ -1,0 +1,30 @@
+from enum import Enum
+
+from pydantic import field_validator
+from sqlmodel import Field, SQLModel
+
+
+class WatchStatus(str, Enum):
+    PLANNED = "Хочу посмотреть"
+    WATCHING = "Смотрю"
+    COMPLETED = "Просмотрено"
+
+
+class SeriesData(SQLModel):
+    title: str = Field(min_length=1, max_length=120)
+    genre: str = Field(min_length=1, max_length=60)
+    year: int = Field(ge=1900, le=2100)
+    seasons: int = Field(ge=1, le=999)
+    status: WatchStatus = WatchStatus.PLANNED
+    rating: int | None = Field(default=None, ge=1, le=10)
+
+    @field_validator("title", "genre", mode="before")
+    @classmethod
+    def strip_text(cls, value):
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+
+class Series(SeriesData, table=True):
+    id: int | None = Field(primary_key=True, default=None)
