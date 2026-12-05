@@ -1,0 +1,38 @@
+from fastapi import FastAPI, HTTPException, Response
+
+from models import Series, SeriesData, WatchStatus
+from orm import ORM
+
+
+app = FastAPI(title="SeriesTracker")
+orm = ORM()
+
+
+@app.get("/series", response_model=list[Series])
+def get_series(search: str = "", genre: str = "", status: WatchStatus | None = None):
+    return orm.get_series(search, genre, status)
+
+
+@app.get("/genres", response_model=list[str])
+def get_genres():
+    return orm.get_genres()
+
+
+@app.post("/series", response_model=Series, status_code=201)
+def add_series(data: SeriesData):
+    return orm.add_series(data)
+
+
+@app.put("/series/{series_id}", response_model=Series)
+def update_series(series_id: int, data: SeriesData):
+    item = orm.update_series(series_id, data)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Сериал не найден")
+    return item
+
+
+@app.delete("/series/{series_id}", status_code=204)
+def delete_series(series_id: int):
+    if not orm.delete_series(series_id):
+        raise HTTPException(status_code=404, detail="Сериал не найден")
+    return Response(status_code=204)
