@@ -1,0 +1,234 @@
+import tkinter as tk
+from tkinter import messagebox, ttk
+
+import customtkinter as ctk
+import requests
+
+
+API_URL = "http://127.0.0.1:8000"
+STATUSES = ("Хочу посмотреть", "Смотрю", "Просмотрено")
+BACKGROUND = "#f7f5ee"
+GREEN = "#245742"
+GREEN_LIGHT = "#dfebdf"
+RED = "#9c3043"
+RED_HOVER = "#812638"
+GREEN_HOVER = "#194433"
+BORDER = "#c8d6ca"
+WHITE = "#ffffff"
+TEXT = "#24332b"
+
+
+def api_request(method, path, **kwargs):
+    try:
+        response = requests.request(method, API_URL + path, timeout=3, **kwargs)
+        response.raise_for_status()
+        return response
+    except requests.ConnectionError:
+        messagebox.showerror("Нет подключения", "Запусти сервер FastAPI и нажми «Обновить список».")
+    except requests.Timeout:
+        messagebox.showerror("Нет ответа", "Сервер не ответил вовремя. Попробуй ещё раз.")
+    except requests.HTTPError as error:
+        status = error.response.status_code
+        if status == 404:
+            messagebox.showwarning("Сериал не найден", "Обнови список кнопкой «Обновить список».")
+        elif status == 422:
+            messagebox.showwarning("Проверь данные", "Сервер отклонил введённые данные.")
+        else:
+            messagebox.showerror("Ошибка сервера", f"Код ответа: {status}.")
+    except requests.RequestException as error:
+        messagebox.showerror("Ошибка запроса", str(error))
+    return None
+
+
+def load_series():
+    response = api_request("GET", "/series")
+    if response is None:
+        return
+
+    items = response.json()
+    table.delete(*table.get_children())
+    for item in items:
+        rating = item["rating"] if item["rating"] is not None else "—"
+        table.insert("", "end", iid=str(item["id"]), values=(
+            item["title"], item["genre"], item["year"],
+            item["seasons"], item["status"], rating,
+        ))
+
+    if items:
+        footer.set(f"В списке: {len(items)}")
+    else:
+        footer.set("Каталог пока пуст.")
+
+
+def clear_form():
+    selection = table.selection()
+    if selection:
+        table.selection_remove(*selection)
+
+    title_value.set("")
+    genre_value.set("")
+    year_value.set("")
+    seasons_value.set("")
+    status_value.set(STATUSES[0])
+    rating_value.set("")
+    title_entry.focus_set()
+
+
+def read_form():
+    title = title_value.get().strip()
+    genre = genre_value.get().strip()
+    if not 1 <= len(title) <= 120 or not 1 <= len(genre) <= 60:
+        messagebox.showwarning("Проверь данные", "Укажи название до 120 символов и жанр до 60.")
+        return None
+
+    try:
+        year = int(year_value.get())
+        seasons = int(seasons_value.get())
+        rating_text = rating_value.get().strip()
+        rating = int(rating_text) if rating_text else None
+    except ValueError:
+        messagebox.showwarning("Проверь данные", "Год, число сезонов и оценка вводятся целыми числами.")
+        return None
+
+    if not 1900 <= year <= 2100 or not 1 <= seasons <= 999:
+        messagebox.showwarning("Проверь данные", "Год выпуска от 1900 до 2100, сезонов от 1 до 999.")
+        return None
+
+    if rating is not None and not 1 <= rating <= 10:
+        messagebox.showwarning("Проверь данные", "Укажи оценку от 1 до 10 или оставь поле пустым.")
+        return None
+
+    return {
+        "title": title,
+        "genre": genre,
+        "year": year,
+        "seasons": seasons,
+        "status": status_value.get(),
+        "rating": rating,
+    }
+
+
+def save_series():
+    data = read_form()
+    if data is not None and api_request("POST", "/series", json=data) is not None:
+        clear_form()
+        load_series()
+
+
+def make_button(parent, text, command, primary=False):
+    return ctk.CTkButton(
+        parent, text=text, command=command, width=100, height=34,
+        fg_color=RED if primary else GREEN,
+        hover_color=RED_HOVER if primary else GREEN_HOVER,
+        text_color=WHITE,
+    )
+
+
+def make_entry(parent, width, variable=None):
+    return ctk.CTkEntry(
+        parent, width=width, height=34, textvariable=variable,
+        fg_color=WHITE, border_color=BORDER, text_color=TEXT,
+    )
+
+
+def make_combo(parent, width, values, variable=None, state="readonly"):
+    return ctk.CTkComboBox(
+        parent, width=width, height=34, values=values, variable=variable, state=state,
+        fg_color=WHITE, border_color=BORDER, text_color=TEXT,
+        button_color=GREEN, button_hover_color=GREEN_HOVER,
+        dropdown_fg_color=WHITE, dropdown_text_color=TEXT, dropdown_hover_color=GREEN_LIGHT,
+    )
+
+
+ctk.set_appearance_mode("light")
+window = ctk.CTk(fg_color=BACKGROUND)
+window.title("SeriesTracker | Каталог сериалов")
+window.geometry("950x570")
+window.minsize(890, 510)
+
+ctk.CTkLabel(
+    window, text="SeriesTracker", text_color=GREEN, font=ctk.CTkFont(size=27, weight="bold")
+).pack(anchor="w", padx=18, pady=(12, 4))
+
+make_button(window, "Обновить список", load_series).pack(anchor="w", padx=18, pady=(0, 12))
+
+footer = tk.StringVar()
+ctk.CTkLabel(window, textvariable=footer, text_color=TEXT, anchor="w").pack(
+    side="bottom", fill="x", padx=18, pady=(0, 8)
+)
+
+form = ctk.CTkFrame(window, fg_color=GREEN_LIGHT)
+form.pack(side="bottom", fill="x", padx=18, pady=(12, 6))
+form.columnconfigure(0, weight=2)
+form.columnconfigure(1, weight=1)
+ctk.CTkLabel(
+    form, text="Карточка сериала", text_color=GREEN, font=ctk.CTkFont(size=15, weight="bold")
+).grid(row=0, column=0, columnspan=6, sticky="w", padx=12, pady=(6, 0))
+
+title_value = tk.StringVar()
+genre_value = tk.StringVar()
+year_value = tk.StringVar()
+seasons_value = tk.StringVar()
+status_value = tk.StringVar(value=STATUSES[0])
+rating_value = tk.StringVar()
+
+title_entry = make_entry(form, 170, title_value)
+genre_entry = make_combo(form, 135, [], genre_value, state="normal")
+year_entry = make_entry(form, 85, year_value)
+seasons_entry = make_entry(form, 70, seasons_value)
+status_entry = make_combo(form, 165, list(STATUSES), status_value)
+rating_entry = make_entry(form, 90, rating_value)
+
+for column, (label, widget) in enumerate((
+    ("Название", title_entry),
+    ("Жанр", genre_entry),
+    ("Год выпуска", year_entry),
+    ("Сезоны", seasons_entry),
+    ("Статус просмотра", status_entry),
+    ("Оценка 1–10", rating_entry),
+)):
+    ctk.CTkLabel(form, text=label, text_color=TEXT).grid(
+        row=1, column=column, sticky="w", padx=(12, 0)
+    )
+    widget.grid(row=2, column=column, sticky="ew", padx=(12, 0 if column < 5 else 12))
+
+actions = ctk.CTkFrame(form, fg_color="transparent")
+actions.grid(row=3, column=0, columnspan=6, sticky="w", padx=12, pady=(10, 12))
+make_button(actions, "Добавить", save_series, primary=True).pack(side="left", padx=(0, 8))
+make_button(actions, "Очистить поля", clear_form).pack(side="left")
+
+# CustomTkinter не содержит таблицу, поэтому для списка используется Treeview.
+style = ttk.Style()
+style.theme_use("clam")
+style.configure("Treeview", background=WHITE, fieldbackground=WHITE,
+                foreground=TEXT, rowheight=29, borderwidth=0)
+style.map("Treeview", background=[("selected", GREEN_LIGHT)], foreground=[("selected", TEXT)])
+style.configure("Treeview.Heading", padding=(6, 6), background=GREEN, foreground=WHITE)
+style.map("Treeview.Heading", background=[("active", GREEN_HOVER)])
+
+table_frame = ctk.CTkFrame(window, fg_color=WHITE, corner_radius=0)
+table_frame.pack(fill="both", expand=True, padx=18)
+table = ttk.Treeview(
+    table_frame, columns=("title", "genre", "year", "seasons", "status", "rating"),
+    show="headings", selectmode="browse", height=7,
+)
+for column, heading, width, minimum, anchor in (
+    ("title", "Название", 255, 160, "w"),
+    ("genre", "Жанр", 150, 100, "w"),
+    ("year", "Год", 80, 65, "center"),
+    ("seasons", "Сезоны", 85, 75, "center"),
+    ("status", "Статус просмотра", 190, 160, "w"),
+    ("rating", "Оценка", 80, 70, "center"),
+):
+    table.heading(column, text=heading, anchor=anchor)
+    table.column(column, width=width, minwidth=minimum, anchor=anchor, stretch=column in ("title", "genre"))
+
+scrollbar = ctk.CTkScrollbar(
+    table_frame, command=table.yview, button_color=GREEN, button_hover_color=GREEN_HOVER
+)
+table.configure(yscrollcommand=scrollbar.set)
+scrollbar.pack(side="right", fill="y")
+table.pack(side="left", fill="both", expand=True)
+
+window.after(0, load_series)
+window.mainloop()
